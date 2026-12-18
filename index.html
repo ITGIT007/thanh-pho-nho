@@ -227,6 +227,8 @@ function hideCard() { screenEl.classList.add('hidden'); }
 function showLoading(a, b) { showCard(`<h2>⏳ ${a}</h2>${b ? `<p class="sub">${b}</p>` : ''}`); }
 let toastT = null; function toast(html, ms) { const el = $('toast'); el.innerHTML = html; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), ms || 3000); }
 function setHud(html) { $('hudL').innerHTML = html; }
+function hudBottom(d) { const e = $('hud'), r = e && e.getBoundingClientRect(); return r && r.height ? r.bottom + (d == null ? 6 : d) : 60 * U; }
+let hudH0 = 0; if (window.ResizeObserver) new ResizeObserver(() => { const h = $('hud').getBoundingClientRect().height; if (Math.abs(h - hudH0) > 2) { hudH0 = h; if (app === 'play' && GAME.resize) GAME.resize(); } }).observe($('hud'));
 let opts = { music: true }, prof = { name: '' }, board = { list: [] };
 function boardTable(list, me) { return list.length ? `<table class="lb">${list.map((e, i) => `<tr class="${e === me ? 'me' : ''}"><td>${['🥇', '🥈', '🥉'][i] || i + 1}</td><td>${escH(e.n)}${e.x ? ` <small style="opacity:.7">${escH(e.x)}</small>` : ''}</td><td>${GAME.fmt ? GAME.fmt(e.s) : e.s}</td></tr>`).join('')}</table>` : '<p class="sub">Chưa có ai</p>'; }
 // ghi điểm vào bảng; trả về html phần xếp hạng (ô nhập tên)
@@ -365,11 +367,11 @@ const cxy = c => [OX + (c.x + 0.5) * S, OY + (c.y + 0.5) * S];
 
 /* ---------------- bố cục ---------------- */
 function layout() {
-  const top = 58 * U, land = W > H * 1.1, tbH = land ? 0 : Math.max(64 * U, 58);
+  const top = Math.max(58 * U, hudBottom()), land = W > H * 1.1, two = !land && W < 700, tbH = land ? 0 : two ? 2 * Math.max(62 * U, 56) + 6 : Math.max(64 * U, 58);
   const tbW = land ? Math.max(92 * U, 86) : 0; S = Math.floor(Math.min((W - tbW - 16 * U) / COLS, (H - top - tbH - 16 * U) / (ROWS + 0.6)));
   OX = Math.round(tbW + (W - tbW - COLS * S) / 2); OY = Math.round(top + S * 0.6 + (H - top - tbH - (ROWS + 0.6) * S) / 2);
   tb = []; if (land) { const bh = Math.min(64 * U, (H - top - 12 * U) / TOOLS.length - 4); TOOLS.forEach((t, i) => tb.push({ ...t, x: 8 * U, y: top + 4 + i * (bh + 4), w: tbW - 12 * U, h: bh })); }
-  else { const per = TOOLS.length, bw = (W - 12 * U) / per; TOOLS.forEach((t, i) => tb.push({ ...t, x: 6 * U + i * bw, y: H - tbH - 4 * U, w: bw - 4, h: tbH })); }
+  else { const per = two ? 5 : TOOLS.length, bw = (W - 12 * U) / per, bh = two ? (tbH - 6) / 2 : tbH; TOOLS.forEach((t, i) => tb.push({ ...t, x: 6 * U + (i % per) * bw, y: H - tbH - 4 * U + Math.floor(i / per) * (bh + 6), w: bw - 4, h: bh })); }
   groundDirty();
 }
 function groundDirty() { groundCv = null; }
@@ -525,7 +527,7 @@ const GAME = {
       c.font = `700 ${Math.max(8, Math.min(b.h * 0.2, b.w * 0.17))}px "Segoe UI", sans-serif`; c.fillStyle = sel ? '#5d4037' : '#e8f5e9'; c.fillText(`${b.name} ${b.cost}`, b.x + b.w / 2, b.y + b.h * 0.8); }
     for (const f of floats) { c.globalAlpha = clamp(f.life, 0, 1); c.font = `900 ${18 * U}px "Segoe UI", sans-serif`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,0.5)'; c.strokeText(f.txt, f.x, f.y); c.fillStyle = f.col; c.fillText(f.txt, f.x, f.y); } c.globalAlpha = 1;
     // đồng hồ mặt trời
-    const sx = W - 34 * U, sy = H - (W > H * 1.1 ? 34 : 96) * U; c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(sx, sy, 22 * U, 0, TAU); c.fill(); c.font = `${22 * U}px "Segoe UI Emoji", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(night ? '🌙' : '☀️', sx, sy + 1);
+    const sx = W - 34 * U, sy = W > H * 1.1 ? H - 34 * U : hudBottom(28 * U); c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(sx, sy, 22 * U, 0, TAU); c.fill(); c.font = `${22 * U}px "Segoe UI Emoji", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(night ? '🌙' : '☀️', sx, sy + 1);
   },
   music(s, t) { // ukulele vui tươi + bass nhẹ
     const k = s % 16, bar = Math.floor(s / 16) % 4, ch = [[60, 64, 67], [65, 69, 72], [57, 60, 64], [62, 65, 69]][bar];

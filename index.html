@@ -558,13 +558,18 @@ function place(c, isDrag) {
 }
 function dust(c, n) { const [x, y] = cxy(c); for (let i = 0; i < n; i++) parts.push({ x: x + rand(-S * 0.4, S * 0.4), y: y + rand(-S * 0.2, S * 0.3), vx: rand(-30, 30), vy: rand(-50, -10), life: rand(0.4, 0.9), col: 'rgba(200,180,140,0.8)', r: rand(2, 4) }); }
 function splash(c) { const [x, y] = cxy(c); for (let i = 0; i < 24; i++) parts.push({ x, y: y - S * 0.4, vx: rand(-60, 60), vy: rand(-90, -20), life: rand(0.4, 0.8), col: 'rgba(150,210,255,0.9)', r: rand(1.5, 3) }); }
-const cxy = c => [OX + (c.x + 0.5) * S, OY + (c.y + 0.5) * S];
+/* điện thoại dọc: xoay bản đồ (cột ↔ hàng) để ô to hơn; chỉ đổi cách vẽ, luật chơi giữ nguyên */
+let TR = false;
+const GX = (x, y) => OX + (TR ? y : x) * S, GY = (x, y) => OY + (TR ? x : y) * S;
+const SC = () => TR ? ROWS : COLS, SR = () => TR ? COLS : ROWS;
+const SN4 = () => TR ? N4.map(([a, b]) => [b, a]) : N4; // hướng trên/phải/dưới/trái của màn hình, đổi ra ô thế giới
+const cxy = c => [GX(c.x, c.y) + S / 2, GY(c.x, c.y) + S / 2];
 
 /* ---------------- bố cục ---------------- */
 function layout() {
-  const top = Math.max(58 * U, hudBottom()), land = W > H * 1.1, two = !land && W < 700, tbH = land ? 0 : two ? 2 * Math.max(62 * U, 56) + 6 : Math.max(64 * U, 58);
-  const tbW = land ? Math.max(92 * U, 86) : 0; S = Math.floor(Math.min((W - tbW - 16 * U) / COLS, (H - top - tbH - 16 * U) / (ROWS + 0.6)));
-  OX = Math.round(tbW + (W - tbW - COLS * S) / 2); OY = Math.round(top + S * 0.6 + (H - top - tbH - (ROWS + 0.6) * S) / 2);
+  const top = Math.max(58 * U, hudBottom()), land = W > H * 1.1, two = !land && W < 700; TR = !land && H > W; const tbH = land ? 0 : two ? 2 * Math.max(62 * U, 56) + 6 : Math.max(64 * U, 58);
+  const tbW = land ? Math.max(92 * U, 86) : 0; S = Math.floor(Math.min((W - tbW - 16 * U) / SC(), (H - top - tbH - 16 * U) / (SR() + 0.6)));
+  OX = Math.round(tbW + (W - tbW - SC() * S) / 2); OY = Math.round(top + S * 0.6 + (H - top - tbH - (SR() + 0.6) * S) / 2);
   tb = []; if (land) { const bh = Math.min(64 * U, (H - top - 12 * U) / TOOLS.length - 4); TOOLS.forEach((t, i) => tb.push({ ...t, x: 8 * U, y: top + 4 + i * (bh + 4), w: tbW - 12 * U, h: bh })); }
   else { const per = two ? 5 : TOOLS.length, bw = (W - 12 * U) / per, bh = two ? (tbH - 6) / 2 : tbH; TOOLS.forEach((t, i) => tb.push({ ...t, x: 6 * U + (i % per) * bw, y: H - tbH - 4 * U + Math.floor(i / per) * (bh + 6), w: bw - 4, h: bh })); }
   groundDirty();
@@ -574,15 +579,15 @@ function groundDirty() { groundCv = null; }
 function buildGround() {
   groundCv = mkCanvas(W * DPR, H * DPR); const g = groundCv.getContext('2d'); g.scale(DPR, DPR);
   g.fillStyle = '#9fd36b'; g.fillRect(0, 0, W, H); g.fillStyle = 'rgba(255,255,255,0.28)'; const ds = Math.max(22, 34 * U); for (let yy = 0, r = 0; yy < H + ds; yy += ds, r++) for (let xx = (r % 2) * ds / 2; xx < W + ds; xx += ds) { g.beginPath(); g.arc(xx, yy, ds * 0.12, 0, TAU); g.fill(); }
-  g.fillStyle = INK; roundRect(g, OX - 6, OY + 2, COLS * S + 12, ROWS * S + 12, 12); g.fill(); g.fillStyle = '#7cbf4c'; roundRect(g, OX - 6, OY - 6, COLS * S + 12, ROWS * S + 12, 12); g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
+  g.fillStyle = INK; roundRect(g, OX - 6, OY + 2, SC() * S + 12, SR() * S + 12, 12); g.fill(); g.fillStyle = '#7cbf4c'; roundRect(g, OX - 6, OY - 6, SC() * S + 12, SR() * S + 12, 12); g.fill(); g.lineWidth = 3; g.strokeStyle = INK; g.stroke();
   const R = mulberry(5);
-  for (const c of cells) { const x = OX + c.x * S, y = OY + c.y * S;
+  for (const c of cells) { const x = GX(c.x, c.y), y = GY(c.x, c.y);
     if (c.t === 'water') { const wg = g.createLinearGradient(x, y, x + S, y + S); wg.addColorStop(0, '#4fc3f7'); wg.addColorStop(1, '#29a3e0'); g.fillStyle = wg; g.fillRect(x, y, S + 0.5, S + 0.5);
-      for (const [dx, dy] of N4) { const n = at(c.x + dx, c.y + dy); if (n && n.t !== 'water') { g.fillStyle = '#f5d38a'; if (dx) g.fillRect(dx > 0 ? x + S - S * 0.08 : x, y, S * 0.08, S); else g.fillRect(x, dy > 0 ? y + S - S * 0.08 : y, S, S * 0.08); } } continue; }
+      for (const [k4, [wx, wy]] of SN4().entries()) { const [dx, dy] = N4[k4], n = at(c.x + wx, c.y + wy); if (n && n.t !== 'water') { g.fillStyle = '#f5d38a'; if (dx) g.fillRect(dx > 0 ? x + S - S * 0.08 : x, y, S * 0.08, S); else g.fillRect(x, dy > 0 ? y + S - S * 0.08 : y, S, S * 0.08); } } continue; }
     g.fillStyle = (c.x + c.y) % 2 ? '#8fcc5a' : '#9ad464'; g.fillRect(x, y, S + 0.5, S + 0.5);
     if (c.b && c.b.type !== 'park') { g.fillStyle = '#e6dcc6'; g.fillRect(x + 1, y + 1, S - 2, S - 2); g.strokeStyle = 'rgba(34,48,28,0.45)'; g.lineWidth = 1.5; g.strokeRect(x + 1.5, y + 1.5, S - 3, S - 3); } }
   // đường: nhựa + vạch + vỉa hè; trên sông là cầu
-  for (const c of cells) if (c.road) { const x = OX + c.x * S, y = OY + c.y * S, m = N4.map(([dx, dy]) => { const n = at(c.x + dx, c.y + dy); return !!(n && n.road); }), w = S * 0.62, o = (S - w) / 2;
+  for (const c of cells) if (c.road) { const x = GX(c.x, c.y), y = GY(c.x, c.y), m = SN4().map(([dx, dy]) => { const n = at(c.x + dx, c.y + dy); return !!(n && n.road); }), w = S * 0.62, o = (S - w) / 2;
     const seg = (fn) => { g.fillStyle = c.t === 'water' ? '#8d6e63' : '#d6d1c4'; fn(-S * 0.08); g.fillStyle = c.t === 'water' ? '#5d4037' : '#4a4d52'; fn(0); };
     const rect = (pad) => (rx, ry, rw, rh) => g.fillRect(rx - pad, ry - pad, rw + pad * 2, rh + pad * 2);
     for (const pad of [-S * 0.08, 0]) { const r = rect(pad); g.fillStyle = pad ? (c.t === 'water' ? '#8d5a3a' : CREAM) : (c.t === 'water' ? '#c0843f' : '#4b5563'); r(x + o, y + o, w, w); if (m[0]) r(x + o, y, w, o + 1); if (m[2]) r(x + o, y + o + w - 1, w, o + 1); if (m[3]) r(x, y + o, o + 1, w); if (m[1]) r(x + o + w - 1, y + o, o + 1, w); }
@@ -597,7 +602,7 @@ function windows(c, x, y, w, h, rows, colsN, night, seed) { const R = mulberry(s
 function drawTree(c, x, y, s, k, t) { const sw = Math.sin(t * 1.3 + x * 0.05) * s * 0.03; c.fillStyle = 'rgba(0,0,0,0.2)'; c.beginPath(); c.ellipse(x + s * 0.1, y, s * 0.32, s * 0.12, 0, 0, TAU); c.fill(); c.fillStyle = '#6d4c2f'; c.fillRect(x - s * 0.04, y - s * 0.3, s * 0.08, s * 0.3);
   const cols = ['#2f8a3a', '#43a047', '#66bb6a']; c.lineWidth = Math.max(1, s * 0.04); c.strokeStyle = INK; for (let i = 0; i < 3; i++) { c.fillStyle = cols[i]; c.beginPath(); c.arc(x + sw + (i - 1) * s * 0.1, y - s * (0.45 + i * 0.1) - (k === 2 ? s * 0.1 : 0), s * (0.28 - i * 0.05), 0, TAU); c.fill(); if (i === 0) c.stroke(); } }
 function drawBuilding(c, cell, t, night) {
-  const b = cell.b, x = OX + cell.x * S, y = OY + cell.y * S, p = S * 0.1, pul = b.pulse > 0 ? 1 + Math.sin(b.pulse * 12) * 0.04 * b.pulse : 1, bx = x + p, by = y + p * 1.5, w = S - p * 2, d = S - p * 3;
+  const b = cell.b, x = GX(cell.x, cell.y), y = GY(cell.x, cell.y), p = S * 0.1, pul = b.pulse > 0 ? 1 + Math.sin(b.pulse * 12) * 0.04 * b.pulse : 1, bx = x + p, by = y + p * 1.5, w = S - p * 2, d = S - p * 3;
   c.save(); if (pul !== 1) { c.translate(x + S / 2, y + S); c.scale(pul, pul); c.translate(-(x + S / 2), -(y + S)); }
   c.fillStyle = 'rgba(34,48,28,0.35)'; c.fillRect(bx + 3, by + 3, w, d);
   if (b.type === 'house') { const L = b.lvl || 1;
@@ -632,7 +637,7 @@ function updCars(dt) {
 }
 function drawCars(c, night) {
   for (const car of cars) { if (!car.p) continue; const k = Math.min(1, car.k), ax = car.p.x, ay = car.p.y, bx2 = car.c.x, by2 = car.c.y, dx = bx2 - ax, dy = by2 - ay, side = S * 0.13;
-    const x = OX + (ax + dx * k + 0.5) * S + (-dy) * side, y = OY + (ay + dy * k + 0.5) * S + dx * side, ang = Math.atan2(dy, dx); c.save(); c.translate(x, y); c.rotate(ang);
+    const sdx = TR ? dy : dx, sdy = TR ? dx : dy, x = GX(ax + dx * k, ay + dy * k) + S / 2 + (-sdy) * side, y = GY(ax + dx * k, ay + dy * k) + S / 2 + sdx * side, ang = Math.atan2(sdy, sdx); c.save(); c.translate(x, y); c.rotate(ang);
     c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-S * 0.13 + 1, -S * 0.07 + 2, S * 0.26, S * 0.14); c.fillStyle = car.col; roundRect(c, -S * 0.13, -S * 0.07, S * 0.26, S * 0.14, S * 0.03); c.fill(); c.fillStyle = 'rgba(30,40,60,0.8)'; c.fillRect(-S * 0.02, -S * 0.055, S * 0.08, S * 0.11);
     if (night) { const g = c.createRadialGradient(S * 0.2, 0, 1, S * 0.2, 0, S * 0.3); g.addColorStop(0, 'rgba(255,250,200,0.6)'); g.addColorStop(1, 'rgba(255,250,200,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(S * 0.12, 0); c.lineTo(S * 0.45, -S * 0.12); c.lineTo(S * 0.45, S * 0.12); c.fill(); c.fillStyle = '#ff5252'; c.fillRect(-S * 0.13, -S * 0.06, 2, S * 0.03); c.fillRect(-S * 0.13, S * 0.03, 2, S * 0.03); }
     c.restore(); }
@@ -660,7 +665,7 @@ function ambUpdate(night) { if (!AC || !ok()) return; if (!amb) { const s0 = AC.
 
 /* ---------------- HUD + điều khiển ---------------- */
 function updHud() { const dm = v => v > 0.2 ? '▲' : v < -0.2 ? '▼' : '•'; setHud(`<div class="pill">💰 <b>${money}</b></div><div class="pill">👥 <b>${pop}</b></div><div class="pill">😊 <b>${happy}%</b></div><div class="pill">📅 Ngày <b>${day}</b></div><div class="pill" title="Nhu cầu: Nhà ở / Cửa hàng / Nhà máy">🏠${dm(demand.R)} 🏪${dm(demand.C)} 🏭${dm(demand.I)}</div>`); }
-const cellAtXY = (x, y) => { const cx = Math.floor((x - OX) / S), cy = Math.floor((y - OY) / S); return at(cx, cy); };
+const cellAtXY = (x, y) => { const cx = Math.floor((x - OX) / S), cy = Math.floor((y - OY) / S); if (cx < 0 || cy < 0 || cx >= SC() || cy >= SR()) return null; return TR ? at(cy, cx) : at(cx, cy); };
 const tbAt = (x, y) => tb.find(b => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h);
 function down(x, y) {
   const b = tbAt(x, y); if (b) { tool = b.id; kitSfx.click(); toast(`${b.icon} <b>${b.name}</b>${b.cost ? ` – ${b.cost} 💰` : ''}${b.id === 'road' ? ' · kéo để làm đường dài, qua sông thành cầu (x4 giá)' : b.id === 'power' ? ' · cấp điện bán kính 7 ô' : b.id === 'water' ? ' · cấp nước bán kính 5 ô' : b.id === 'park' ? ' · dân quanh đó vui hơn' : b.id === 'factory' ? ' · nhiều việc làm nhưng ô nhiễm' : ''}`, 2200); return; }
@@ -670,7 +675,7 @@ function move(x, y) { hoverC = cellAtXY(x, y); if (painting && hoverC && hoverC 
 function up() { painting = false; lastPaint = null; }
 
 const GAME = {
-  id: 'tpn', amb: 'city', tutorial: () => tb.length ? [{ from: () => [tb[1].x + tb[1].w / 2, tb[1].y + tb[1].h / 2], kind: 'tap', text: '🏠 Chọn công trình ở thanh công cụ' }, { from: () => [OX + S * 4.5, OY + S * 3.5], kind: 'tap', text: '🏗️ Rồi chạm vào ô đất trống cạnh đường để xây' }] : [], title: '🏙️ THÀNH PHỐ NHỎ', hands: 1, tempo: 92, player: 'Thị trưởng nhí', boardTitle: 'Dân số cao nhất', fmt: s => s + ' dân',
+  id: 'tpn', amb: 'city', tutorial: () => tb.length ? [{ from: () => [tb[1].x + tb[1].w / 2, tb[1].y + tb[1].h / 2], kind: 'tap', text: '🏠 Chọn công trình ở thanh công cụ' }, { from: () => [GX(4, 3) + S / 2, GY(4, 3) + S / 2], kind: 'tap', text: '🏗️ Rồi chạm vào ô đất trống cạnh đường để xây' }] : [], title: '🏙️ THÀNH PHỐ NHỎ', hands: 1, tempo: 92, player: 'Thị trưởng nhí', boardTitle: 'Dân số cao nhất', fmt: s => s + ' dân',
   camHint: '☝️ Ngón trỏ chọn ô · 🤏 chụm tay để xây (giữ chụm và kéo để làm đường dài)',
   menu() { const has = !!loadLS(SAVE, {}).cells;
     showCard(`<h1>🏙️ THÀNH PHỐ NHỎ</h1><p class="sub">Làm thị trưởng: xây đường, nhà, điện nước… cho dân đến ở</p>
@@ -700,11 +705,11 @@ const GAME = {
     if (!groundCv) buildGround(); c.drawImage(groundCv, 0, 0, W, H);
     const night = clockT > 0.72 || clockT < 0.1;
     // cây + nhà theo hàng (che khuất đúng)
-    for (let y = 0; y < ROWS; y++) { for (let x = 0; x < COLS; x++) { const cell = at(x, y); if (cell.tree && !cell.b && !cell.road && cell.t !== 'water') { const R = mulberry(x * 31 + y * 7); for (let k = 0; k < cell.tree; k++) drawTree(c, OX + (x + 0.25 + R() * 0.5) * S, OY + (y + 0.45 + R() * 0.45) * S, S * 0.7, k, t); } }
-      for (let x = 0; x < COLS; x++) { const cell = at(x, y); if (cell.b) drawBuilding(c, cell, t, night); } }
+    for (let sy = 0; sy < SR(); sy++) { for (let sx = 0; sx < SC(); sx++) { const x = TR ? sy : sx, y = TR ? sx : sy, cell = at(x, y); if (cell.tree && !cell.b && !cell.road && cell.t !== 'water') { const R = mulberry(x * 31 + y * 7); for (let k = 0; k < cell.tree; k++) drawTree(c, GX(x, y) + (0.25 + R() * 0.5) * S, GY(x, y) + (0.45 + R() * 0.45) * S, S * 0.7, k, t); } }
+      for (let sx = 0; sx < SC(); sx++) { const cell = TR ? at(sy, sx) : at(sx, sy); if (cell.b) drawBuilding(c, cell, t, night); } }
     drawCars(c, night);
     // nước sông lấp lánh
-    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; for (const cell of cells) if (cell.t === 'water' && !cell.road) { const x = OX + cell.x * S, y = OY + cell.y * S, k = (t * 0.4 + cell.v) % 1; c.beginPath(); c.moveTo(x + S * 0.2, y + S * k); c.lineTo(x + S * 0.5, y + S * k); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 1; for (const cell of cells) if (cell.t === 'water' && !cell.road) { const x = GX(cell.x, cell.y), y = GY(cell.x, cell.y), k = (t * 0.4 + cell.v) % 1; c.beginPath(); c.moveTo(x + S * 0.2, y + S * k); c.lineTo(x + S * 0.5, y + S * k); c.stroke(); }
     for (const p of parts) { c.globalAlpha = clamp(p.life, 0, 1); c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, p.r, 0, TAU); c.fill(); } c.globalAlpha = 1;
     // ngày/đêm
     const dark = night ? 0.5 : clockT > 0.62 ? (clockT - 0.62) * 5 * 0.5 : clockT < 0.18 ? (0.18 - clockT) * 6 * 0.5 : 0, dusk = clockT > 0.58 && clockT < 0.75 ? 1 - Math.abs(clockT - 0.67) * 12 : 0;
@@ -713,7 +718,7 @@ const GAME = {
       c.globalCompositeOperation = 'lighter'; for (const cell of cells) if (cell.road && (cell.x + cell.y) % 2 === 0) { const [x, y] = cxy(cell); const g = c.createRadialGradient(x, y, 1, x, y, S * 0.7); g.addColorStop(0, `rgba(255,210,120,${dark * 0.45})`); g.addColorStop(1, 'rgba(255,210,120,0)'); c.fillStyle = g; c.fillRect(x - S * 0.7, y - S * 0.7, S * 1.4, S * 1.4); }
       for (const cell of cells) if (cell.b && cell.b.fire) { const [x, y] = cxy(cell); const g = c.createRadialGradient(x, y, 1, x, y, S * 1.4); g.addColorStop(0, 'rgba(255,120,40,0.5)'); g.addColorStop(1, 'rgba(255,120,40,0)'); c.fillStyle = g; c.fillRect(x - S * 1.4, y - S * 1.4, S * 2.8, S * 2.8); } c.globalCompositeOperation = 'source-over'; }
     // ô đang trỏ + phạm vi
-    if (hoverC) { const x = OX + hoverC.x * S, y = OY + hoverC.y * S, T0 = TOOLS.find(q => q.id === tool), okc = tool === 'bull' ? !!(hoverC.b || hoverC.road || hoverC.tree) : tool === 'road' ? !hoverC.b && !hoverC.road : !hoverC.b && !hoverC.road && hoverC.t !== 'water';
+    if (hoverC) { const x = GX(hoverC.x, hoverC.y), y = GY(hoverC.x, hoverC.y), T0 = TOOLS.find(q => q.id === tool), okc = tool === 'bull' ? !!(hoverC.b || hoverC.road || hoverC.tree) : tool === 'road' ? !hoverC.b && !hoverC.road : !hoverC.b && !hoverC.road && hoverC.t !== 'water';
       if (BINFO[tool] && BINFO[tool].r) { c.fillStyle = 'rgba(255,255,255,0.12)'; c.strokeStyle = 'rgba(255,255,255,0.5)'; c.setLineDash([5, 5]); c.beginPath(); c.arc(x + S / 2, y + S / 2, BINFO[tool].r * S, 0, TAU); c.fill(); c.stroke(); c.setLineDash([]); }
       c.strokeStyle = okc && money >= T0.cost ? '#fff' : '#ff5252'; c.lineWidth = 3; c.strokeRect(x + 2, y + 2, S - 4, S - 4); c.font = `${S * 0.4}px "Segoe UI Emoji", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.globalAlpha = 0.75; c.fillText(T0.icon, x + S / 2, y + S / 2); c.globalAlpha = 1; }
     // thanh công cụ
